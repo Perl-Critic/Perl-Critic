@@ -9,7 +9,7 @@ use Readonly;
 use Scalar::Util qw< refaddr >;
 
 use Perl::Critic::Utils qw< :booleans :characters :severities hashify
-    precedence_of >;
+    is_function_call precedence_of >;
 use parent 'Perl::Critic::Policy';
 
 our $VERSION = '1.156';
@@ -46,6 +46,7 @@ sub violates {
     my $following = $evaluated->snext_sibling();
 
     return if _is_returned( $elem );    # GitHub #324
+    return if _ends_in_exit( $evaluated );    # GitHub #936
     return if _is_in_right_hand_side_of_assignment($elem);
     return if _is_in_postfix_expression($elem);
     return if
@@ -308,6 +309,39 @@ sub _is_effectively_a_comma {
 }
 
 #-----------------------------------------------------------------------------
+# GitHub #936 (https://github.com/Perl-Critic/Perl-Critic/issues/936)
+{
+    Readonly::Hash my %EXIT => hashify qw< exit CORE::exit >;
+    Readonly::Scalar my $LAST_ELEMENT => -1;
+
+    # Code after an eval whose last statement always exits runs only after
+    # a die, so the eval needs no true value to tell the two apart.
+    sub _ends_in_exit {
+        my ( $evaluated ) = @_;
+        return if not $evaluated->isa( 'PPI::Structure::Block' );
+
+        my $final = $evaluated->schild( $LAST_ELEMENT ) or return;
+        return if not $final->isa( 'PPI::Statement' );
+
+        my ( $first, @rest ) = $final->schildren();
+        return if not $first->isa( 'PPI::Token::Word' );
+        return if not $EXIT{ $first->content() };
+        return if not is_function_call( $first );
+
+        # A modifier or a boolean operator makes the exit conditional.
+        for my $child ( @rest ) {
+            return if $child->isa( 'PPI::Token::Word' )
+                and $POSTFIX_OPERATORS{ $child->content() };
+            return if $child->isa( 'PPI::Token::Operator' )
+                and ( $BOOLEAN_OPERATORS{ $child->content() }
+                    or q{?} eq $child->content() );
+        }
+
+        return $TRUE;
+    }
+}
+
+#-----------------------------------------------------------------------------
 
 1;
 
@@ -416,6 +450,20 @@ properly localizing and checking C<$@>/C<$EVAL_ERROR>. For example:
 be the case, but do any of the third-party modules you use have them?
 What about any you may use in the future or updated versions of the
 ones you already use?
+
+An C<eval> block whose last statement is an unconditional C<exit> is
+not reported.  Code after such a block runs only if the block died, so
+it can handle the error without testing a return value:
+
+    eval {
+        do_stuff();
+        exit 0;
+    };
+    print {*STDERR} $@;
+    exit 1;
+
+This does not apply to a block that ends in C<return>, because C<return>
+leaves the C<eval> and not the subroutine around it.
 
 
 =head1 CONFIGURATION
