@@ -127,7 +127,7 @@ no warnings ( foo => "bar" );
 
 #-----------------------------------------------------------------------------
 
-## allow experimental::signatures
+## name allow experimental::signatures
 ## failures 0
 ## parms { allow => 'experimental::signatures' }
 ## cut
@@ -135,6 +135,40 @@ no warnings ( foo => "bar" );
 package foo;
 
 no warnings qw(experimental::signatures);
+
+
+## name allow use without 5.34-style negative warnings
+## failures 0
+## cut
+
+use warnings;
+use warnings qw{ all };
+
+#-----------------------------------------------------------------------------
+
+## name prohibit 5.34-style negative warnings
+## failures 1
+## cut
+
+use warnings qw( all -uninitialized );
+
+#-----------------------------------------------------------------------------
+
+## name allow 5.34-style -uninitialized
+## failures 0
+## parms { allow => 'uninitialized' }
+## cut
+
+use warnings qw( all -uninitialized );
+
+#-----------------------------------------------------------------------------
+
+## name allow 5.34-style negative warnings with category restrictions
+## failures 0
+## parms { allow_with_category_restriction => 1 }
+## cut
+
+use warnings qw( all -uninitialized );
 
 #-----------------------------------------------------------------------------
 # Local Variables:
