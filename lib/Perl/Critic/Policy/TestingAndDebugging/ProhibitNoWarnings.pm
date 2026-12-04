@@ -18,6 +18,8 @@ our $VERSION = '1.154';
 Readonly::Scalar my $DESC => q{Warnings disabled};
 Readonly::Scalar my $EXPL => [ 431 ];
 
+Readonly::Hash my %INVERT => ( use => 1, no => 0 );
+
 #-----------------------------------------------------------------------------
 
 sub supported_parameters {
@@ -65,16 +67,22 @@ sub violates {
 
     my ( $self, $elem, undef ) = @_;
 
-    return if $elem->type()   ne 'no';
+    return if ! defined( my $invert = $INVERT{ $elem->type() } );
     return if $elem->pragma() ne 'warnings';
 
     my @words = _extract_potential_categories( $elem );
     @words >= 2
-        and 'no' eq $words[0]
+        and defined $INVERT{ $words[0] }
         and 'warnings' eq $words[1]
         or throw_internal
             q<'no warnings' word list did not begin with qw{ no warnings }>;
     splice @words, 0, 2;
+
+    if ( $invert ) {
+        @words = grep { m/ \A - /smx } @words;
+        return if ! @words;
+        for ( @words ) { s/ \A - //smx }
+    }
 
     return if $self->{_allow_with_category_restriction} and @words;
     return if @words && all { exists $self->{_allow}->{$_} } @words;
@@ -152,6 +160,14 @@ C<no warnings> statement will violate this policy.  However, you can
 configure this Policy to allow certain types of warnings to be
 disabled (See L<"CONFIGURATION">).  A bare C<no warnings>
 statement will always raise a violation.
+
+Perl v5.34 "negative warnings" such as
+
+ use warnings -once
+
+are handled the same way as the equivalent C<no warnings>, though of course a
+bare C<use warnings>, or a C<use warnings> without any negative warnings is
+not a violation.
 
 
 =head1 CONFIGURATION
