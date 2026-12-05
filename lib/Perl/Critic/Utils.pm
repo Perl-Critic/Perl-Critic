@@ -935,6 +935,30 @@ sub first_arg {
 
 #-----------------------------------------------------------------------------
 
+# Detect 'not ( ... )'. The argument is the element representing the 'not'.
+# GH 1094 involves the test
+#   ok not( defined( undef ) ), 'foo';
+# Running perl -MO=Deparse deparses this as
+#   &ok(!defined(undef), 'Foo');
+# which confirms that if the argument of the 'not' is parenthesized it does
+# not terminate the argument list. This does not apply to the low-precidence
+# infix operators becasuse (say)
+#   ok $x and( $y ), 'foo';
+# deparses to
+#   &ok($x) and $y, '???'; # sic.
+sub _is_not_paren {
+    my $elem = shift;
+    $elem->isa( 'PPI::Token::Operator' )
+        or return;
+    $elem->content() eq 'not'
+        or return;
+    my $sib = $elem->snext_sibling()
+        or return;
+    return $sib->isa( 'PPI::Structure::List' );
+}
+
+#-----------------------------------------------------------------------------
+
 sub parse_arg_list {
     my $elem = shift;
     my $sib  = $elem->snext_sibling();
@@ -972,7 +996,9 @@ sub parse_arg_list {
             last if $iter->isa('PPI::Token::Structure') and $iter eq $SCOLON;
             last if $iter->isa('PPI::Token::Operator')
                 and $MIN_PRECEDENCE_TO_TERMINATE_PARENLESS_ARG_LIST <=
-                    precedence_of( $iter );
+                    precedence_of( $iter )
+                # GH 1094. See above.
+                and not _is_not_paren( $iter );
             push @arg_list, $iter;
         }
         return split_nodes_on_comma( @arg_list );
