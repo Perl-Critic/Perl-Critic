@@ -50,36 +50,29 @@ sub applies_to       { return 'PPI::Token::Word'           }
 
 #-----------------------------------------------------------------------------
 
+sub prepare_to_scan_document {
+    my ( $self, $doc ) = @_;
+
+    my $includes = $doc->find('PPI::Statement::Include');
+    return if not $includes;
+    return any { exists $self->{_modules}->{$_->module()} }
+        @{ $includes };
+}
+
+#-----------------------------------------------------------------------------
+
 sub violates {
     my ($self, $elem, $doc) = @_;
 
     my $arg_index = $LABEL_ARG_POS{$elem};
     return if not defined $arg_index;
     return if not is_function_call($elem);
-    return if not $self->_has_test_more($doc);
 
     # Does the function call have enough arguments?
     my @args = parse_arg_list($elem);
     return if ( @args > $arg_index );
 
     return $self->violation( $DESC, $EXPL, $elem );
-}
-
-#-----------------------------------------------------------------------------
-
-sub _has_test_more {
-    my ( $self, $doc ) = @_;
-
-    # TODO: This method gets called every time violates() is invoked,
-    # but it only needs to happen once per document.  Perhaps this
-    # policy should just apply to PPI::Document, and then do its own
-    # search for method calls.  Since Perl::Critic::Document is
-    # optimized, this should be pretty fast.
-
-    my $includes = $doc->find('PPI::Statement::Include');
-    return if not $includes;
-    return any { exists $self->{_modules}->{$_->module()} }
-        @{ $includes };
 }
 
 1;
