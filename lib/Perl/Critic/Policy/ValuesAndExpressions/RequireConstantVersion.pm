@@ -167,6 +167,17 @@ sub _validate_operator_bind_regex {
     # call, but without parens around the argument list. This catches the
     # ticket's case, which was
     # ( $foo = sprintf '%s/%s', __PACKAGE__, $VERSION ) =~ s/../../.
+    my $rslt;
+    defined( $rslt = _check_parenless_sub_call( $containing_list, $prior ) )
+        and return $rslt;
+
+    # Anything left is presumed a violation.
+    return $TRUE;
+}
+
+# RT #5560
+sub _check_parenless_sub_call {
+    my ( $containing_list, $prior ) = @_;
     my $current = $prior;
     while( $prior = $current->sprevious_sibling() ) {
         $prior->isa( 'PPI::Token::Word' ) or next;
@@ -175,7 +186,7 @@ sub _validate_operator_bind_regex {
         # otherwise we have found a function with no parens, and we can
         # return.
         $current->isa( 'PPI::Structure::List' )
-            or return;
+            or return $FALSE;
     } continue {
         $current = $prior;
     }
@@ -184,12 +195,12 @@ sub _validate_operator_bind_regex {
     $prior = $containing_list->sprevious_sibling()
         or return $TRUE;
     if ( $prior->isa( 'PPI::Token::Word' ) ) {
-        return if is_method_call( $prior );
-        return if is_function_call( $prior );
+        return $FALSE if is_method_call( $prior );
+        return $FALSE if is_function_call( $prior );
     }
 
-    # Anything left is presumed a violation.
-    return $TRUE;
+    # This is not the construct we're looking for.
+    return;
 }
 
 #-----------------------------------------------------------------------------
