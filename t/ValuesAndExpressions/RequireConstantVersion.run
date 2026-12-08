@@ -285,6 +285,15 @@ our $VERSION = version->new(qw$Revision$);
 sprintf( q{%s/%s}, __PACKAGE__, $VERSION ) =~ s{ o \z }{}xms;
 
 #-----------------------------------------------------------------------------
+
+## name GH #1092 False positive on s///r
+## failures 0
+## cut
+
+our $VERSION = "1.00";
+say $VERSION =~ s{$}{-Foo}r;
+
+#-----------------------------------------------------------------------------
 # Local Variables:
 #   mode: cperl
 #   cperl-indent-level: 4

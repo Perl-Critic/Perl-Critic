@@ -29,7 +29,7 @@ Readonly::Scalar my $QV => q<qv>;
 Readonly::Scalar my $VERSION_MODULE => q<version>;
 Readonly::Scalar my $VERSION_VARIABLE => $DOLLAR . q<VERSION>;
 
-# Operators which would make a new value our of our $VERSION, and therefore
+# Operators which would make a new value out of our $VERSION, and therefore
 # not modify it. I'm sure this list is not exhaustive. The logical operators
 # generally do not qualify for this list. At least, I think not.
 Readonly::Hash my %OPERATOR_WHICH_MAKES_NEW_VALUE => hashify( qw{
@@ -58,7 +58,7 @@ sub applies_to           { return 'PPI::Token::Symbol'       }
 #-----------------------------------------------------------------------------
 
 sub violates {
-    my ( $self, $elem, undef ) = @_;
+    my ( $self, $elem, $doc ) = @_;
 
     # Any variable other than $VERSION is ignored.
     return if $VERSION_VARIABLE ne $elem->content();
@@ -75,7 +75,7 @@ sub violates {
     # substitution operator, it is an attempt to modify $VERSION, so we
     # return an error to that effect.
     return $self->violation( $DESC, $EXPL, $elem )
-        if _validate_operator_bind_regex( $operator, $elem );
+        if _validate_operator_bind_regex( $operator, $elem, $doc );
 
     # If the presumptive operator is not an assignment operator of some sort,
     # we are not modifying $VERSION at all, and so we just return.
@@ -129,16 +129,20 @@ sub _check_for_assignment_operator {
 
 # Validate a bind_regex ('=~') operator appearing after $VERSION. We return
 # true if the operator is in fact '=~', and its next sibling isa
-# PPI::Token::Regexp::Substitute. Otherwise we return false.
+# PPI::Token::Regexp::Substitute without the /r modifier. Otherwise we return
+# false.
 
 sub _validate_operator_bind_regex {
-    my ( $operator, $elem ) = @_;
+    my ( $operator, $elem, $doc ) = @_;
 
     # We are not interested in anything but '=~ s/../../'.
     return if $BIND_REGEX ne $operator->content();
     my $operand;
     return if not $operand = $operator->snext_sibling();
     return if not $operand->isa( 'PPI::Token::Regexp::Substitute' );
+
+    # The substitution is OK if it uses the /r flag.
+    return if _regex_has_r_modifier( $operand, $doc );
 
     # The substitution is OK if it is of the form
     # '($var = $VERSION) =~ s/../../'.
@@ -167,6 +171,17 @@ sub _validate_operator_bind_regex {
     # call, but without parens around the argument list. This catches the
     # ticket's case, which was
     # ( $foo = sprintf '%s/%s', __PACKAGE__, $VERSION ) =~ s/../../.
+    my $rslt;
+    defined( $rslt = _check_parenless_sub_call( $containing_list, $prior ) )
+        and return $rslt;
+
+    # Anything left is presumed a violation.
+    return $TRUE;
+}
+
+# RT #5560
+sub _check_parenless_sub_call {
+    my ( $containing_list, $prior ) = @_;
     my $current = $prior;
     while( $prior = $current->sprevious_sibling() ) {
         $prior->isa( 'PPI::Token::Word' ) or next;
@@ -175,7 +190,7 @@ sub _validate_operator_bind_regex {
         # otherwise we have found a function with no parens, and we can
         # return.
         $current->isa( 'PPI::Structure::List' )
-            or return;
+            or return $FALSE;
     } continue {
         $current = $prior;
     }
@@ -184,12 +199,19 @@ sub _validate_operator_bind_regex {
     $prior = $containing_list->sprevious_sibling()
         or return $TRUE;
     if ( $prior->isa( 'PPI::Token::Word' ) ) {
-        return if is_method_call( $prior );
-        return if is_function_call( $prior );
+        return $FALSE if is_method_call( $prior );
+        return $FALSE if is_function_call( $prior );
     }
 
-    # Anything left is presumed a violation.
-    return $TRUE;
+    # This is not the construct we're looking for.
+    return;
+}
+
+sub _regex_has_r_modifier {
+    my ( $elem, $doc ) = @_;
+    my $ppix = $doc->ppix_regexp_from_element( $elem )
+        or return;
+    return $ppix->modifier_asserted( 'r' );
 }
 
 #-----------------------------------------------------------------------------
