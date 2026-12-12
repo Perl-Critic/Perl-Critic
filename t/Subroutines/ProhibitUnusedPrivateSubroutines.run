@@ -256,6 +256,120 @@ sub _build_foo {
 }
 
 #-----------------------------------------------------------------------------
+
+## name Called inside an interpolated double-quoted string
+## failures 0
+## cut
+
+sub foo {
+    my ( $err ) = @_;
+    warn "failed: ${\ _log_text( $err ) }\n";
+}
+
+sub _log_text {
+    return "x$_[0]";
+}
+
+#-----------------------------------------------------------------------------
+
+## name Called inside an @{[ ]} block in qq{}
+## failures 0
+## cut
+
+sub foo {
+    return qq{Total: @{[ _total() ]}};
+}
+
+sub _total {
+    return 42;
+}
+
+#-----------------------------------------------------------------------------
+
+## name Called inside an interpolating heredoc
+## failures 0
+## cut
+
+sub foo {
+    print <<"EOT";
+Total: @{[ _total() ]}
+EOT
+}
+
+sub _total {
+    return 42;
+}
+
+#-----------------------------------------------------------------------------
+
+## name Name only as literal text in an interpolating string
+## failures 1
+## cut
+
+sub foo {
+    print "call _bar here {_bar()}\n";
+}
+
+sub _bar {
+    return 42;
+}
+
+#-----------------------------------------------------------------------------
+
+## name Name inside a non-interpolating string
+## failures 1
+## cut
+
+sub foo {
+    print '${\ _bar() }';
+}
+
+sub _bar {
+    return 42;
+}
+
+#-----------------------------------------------------------------------------
+
+## name Name inside a non-interpolating heredoc
+## failures 1
+## cut
+
+sub foo {
+    print <<'EOT';
+@{[ _bar() ]}
+EOT
+}
+
+sub _bar {
+    return 42;
+}
+
+#-----------------------------------------------------------------------------
+
+## name Escaped sigil does not interpolate
+## failures 1
+## cut
+
+sub foo {
+    print "\${\ _bar() }";
+}
+
+sub _bar {
+    return 42;
+}
+
+#-----------------------------------------------------------------------------
+
+## name Interpolated call inside the sub itself does not count
+## failures 1
+## cut
+
+sub _bar {
+    my ( $n ) = @_;
+    return $n ? "${\ _bar( $n - 1 ) }" : 0;
+}
+
+#-----------------------------------------------------------------------------
 # Local Variables:
 #   mode: cperl
 #   cperl-indent-level: 4
