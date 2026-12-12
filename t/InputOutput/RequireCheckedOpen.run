@@ -67,6 +67,42 @@ if ( open( $filehandle, $mode, $filename ) ) { dosomething(); };
 
 #-----------------------------------------------------------------------------
 
+## name passes as the value of a checked do or eval block
+## failures 0
+## cut
+
+do { open( my $fh, $mode, $filename ) } or die 'could not open';
+do { open  my $fh, $mode, $filename;  } or die 'could not open';
+eval { open( my $fh, $mode, $filename ) } || die 'could not open';
+do { $mode = '<'; open( my $fh, $mode, $filename ) } or die 'could not open';
+do { do { open( my $fh, $mode, $filename ) } } or die 'could not open';
+my $ok = do { open( my $fh, $mode, $filename ) };
+die unless do { open( my $fh, $mode, $filename ) };
+if ( eval { open( my $fh, $mode, $filename ) } ) { dosomething(); }
+
+#-----------------------------------------------------------------------------
+
+## name fails in a do or eval block whose value nothing checks
+## failures 5
+## cut
+
+do { open( my $fh, $mode, $filename ) };
+eval { open( my $fh, $mode, $filename ) };
+do { open( my $fh, $mode, $filename ); 1 } or die 'could not open';
+do { do { open( my $fh, $mode, $filename ) } };
+if ( $mode ) { open( my $fh, $mode, $filename ) } else { die }
+
+#-----------------------------------------------------------------------------
+
+## name autodie on, in a do block whose value nothing checks
+## failures 0
+## cut
+
+use autodie;
+do { open( my $fh, $mode, $filename ) };
+
+#-----------------------------------------------------------------------------
+
 ## name Basic failure with parens
 ## failures 2
 ## cut
