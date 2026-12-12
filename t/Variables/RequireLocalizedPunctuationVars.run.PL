@@ -33,7 +33,11 @@ my %exemptions = map {$_ => 1} qw(
     @_
 );
 
-my $carat_re = qr/\A [\$%]\^\w+ /xms;
+for my $global (@globals) {
+    $global =~ s< \A(.)\^(\w{2,})\z ><$1\{^$2}>xms;
+}
+
+my $carat_re = qr/\A [\$%]\^(?:\w\z|^\{\w+) /xms;
 
 my $numvars = @globals - keys %exemptions;
 my $numcarats = grep {!$exemptions{$_} && m/ $carat_re /xms} @globals;
