@@ -67,6 +67,22 @@ if ( close $filehandle ) { dosomething(); };
 
 #-----------------------------------------------------------------------------
 
+## name passes as the value of a checked do block
+## failures 0
+## cut
+
+do { print {$filehandle} $data; close $filehandle } or die 'could not close';
+
+#-----------------------------------------------------------------------------
+
+## name fails in a do block whose value nothing checks
+## failures 1
+## cut
+
+do { print {$filehandle} $data; close $filehandle };
+
+#-----------------------------------------------------------------------------
+
 ## name Basic failure with parens
 ## failures 1
 ## cut

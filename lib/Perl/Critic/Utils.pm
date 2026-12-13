@@ -208,6 +208,7 @@ Readonly::Scalar our $EMPTY        => q{};
 Readonly::Scalar our $TRUE         => 1;
 Readonly::Scalar our $FALSE        => 0;
 
+Readonly::Scalar my $LAST_ELEMENT  => -1;
 
 #-----------------------------------------------------------------------------
 ## no critic (ProhibitNoisyQuotes);
@@ -1184,45 +1185,66 @@ sub is_unchecked_call {
 
     return if not is_function_call( $elem );
 
-    # Check to see if there's an '=' or 'unless' or something before this.
-    return if $elem->sprevious_sibling();
-
-    if( my $statement = $elem->statement() ){
-
-        # "open or die" is OK.
-        # We can't check snext_sibling for 'or' since the next siblings are an
-        # unknown number of arguments to the system call. Instead, check all of
-        # the elements to this statement to see if we find 'or' or '||'.
-
-        state $or_or_or = { hashify( qw( or || ) ) };
-        my $or_operators = sub  {
-            my (undef, $elem) = @_;  ## no critic(Variables::ProhibitReusedNames)
-            return $elem->isa('PPI::Token::Operator') && exists $or_or_or->{$elem->content};
-        };
-
-        return if $statement->find( $or_operators );
-
-        if( my $parent = $elem->statement()->parent() ){
-
-            # Check if we're in an if( open ) {good} else {bad} condition
-            return if $parent->isa('PPI::Structure::Condition');
-
-            # Return val could be captured in data structure and checked later
-            return if $parent->isa('PPI::Structure::Constructor');
-
-            # "die if not ( open() )" - It's in list context.
-            if ( $parent->isa('PPI::Structure::List') ) {
-                if( my $uncle = $parent->sprevious_sibling() ){
-                    return if $uncle;
-                }
-            }
-        }
-    }
+    return if _is_checked_by_context( $elem );
 
     return if _is_fatal($elem, $autodie_modules);
 
     # Otherwise, return. this system call is unchecked.
     return 1;
+}
+
+# Whether the code around $elem uses the value that $elem gives.  $elem is the
+# first token of a call, or the 'do' or 'eval' of a block whose value is the
+# value of such a call.
+sub _is_checked_by_context {
+    my ( $elem ) = @_;
+
+    # Check to see if there's an '=' or 'unless' or something before this.
+    return $TRUE if $elem->sprevious_sibling();
+
+    my $statement = $elem->statement() or return;
+
+    # "open or die" is OK.
+    # We can't check snext_sibling for 'or' since the next siblings are an
+    # unknown number of arguments to the system call. Instead, check all of
+    # the elements to this statement to see if we find 'or' or '||'.
+
+    state $or_or_or = { hashify( qw( or || ) ) };
+    my $or_operators = sub  {
+        my (undef, $elem) = @_;  ## no critic(Variables::ProhibitReusedNames)
+        return $elem->isa('PPI::Token::Operator') && exists $or_or_or->{$elem->content};
+    };
+
+    return $TRUE if $statement->find( $or_operators );
+
+    my $parent = $statement->parent() or return;
+
+    # Check if we're in an if( open ) {good} else {bad} condition
+    return $TRUE if $parent->isa('PPI::Structure::Condition');
+
+    # Return val could be captured in data structure and checked later
+    return $TRUE if $parent->isa('PPI::Structure::Constructor');
+
+    # "die if not ( open() )" - It's in list context.
+    if ( $parent->isa('PPI::Structure::List') ) {
+        return $TRUE if $parent->sprevious_sibling();
+    }
+
+    # "do { open() } or die" - the last statement of a do or eval block gives
+    # the value of the block, so the check can be on the block.
+    if ( $parent->isa('PPI::Structure::Block') ) {
+        my $final_statement = $parent->schild( $LAST_ELEMENT );
+        my $keyword = $parent->sprevious_sibling();
+        if (
+                $final_statement and $final_statement == $statement
+            and $keyword and $keyword->isa('PPI::Token::Word')
+            and ( $keyword->content() eq 'do' or $keyword->content() eq 'eval' )
+        ) {
+            return _is_checked_by_context( $keyword );
+        }
+    }
+
+    return;
 }
 
 # Based upon autodie 2.10.
