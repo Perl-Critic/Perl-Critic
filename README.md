@@ -570,17 +570,11 @@ code.  Please see the [Perl::Critic::DEVELOPER](https://metacpan.org/pod/Perl::C
 distribution for a step-by-step demonstration of how to create new Policy
 modules.
 
-If you develop any new Policy modules, feel free to send them to `<team@perlcritic.com>` and I'll be happy to consider putting them into the
-Perl::Critic distribution.  Or if you would like to work on the Perl::Critic
-project directly, you can fork our repository at
-[https://github.com/Perl-Critic/Perl-Critic.git](https://github.com/Perl-Critic/Perl-Critic.git).
-
-The Perl::Critic team is also available for hire.  If your organization has
-its own coding standards, we can create custom Policies to enforce your local
-guidelines.  Or if your code base is prone to a particular defect pattern, we
-can design Policies that will help you catch those costly defects **before**
-they go into production. To discuss your needs with the Perl::Critic team,
-just contact `<team@perlcritic.com>`.
+If you develop any new Policy modules, feel free to open an issue or a pull
+request in our GitHub repository, [https://github.com/Perl-Critic/Perl-Critic](https://github.com/Perl-Critic/Perl-Critic),
+and I'll be happy to consider putting them into the Perl::Critic distribution.
+Or if you would like to work on the Perl::Critic project directly, you can
+fork our repository at that address.
 
 # PREREQUISITES
 
