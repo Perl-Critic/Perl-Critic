@@ -418,6 +418,37 @@ return eval "something";
 
 #-----------------------------------------------------------------------------
 
+## name eval{} whose last statement always exits (https://github.com/Perl-Critic/Perl-Critic/issues/936)
+## failures 0
+## cut
+
+eval { something(); exit 0; };
+eval { something(); exit };
+eval { something(); exit( $status || 1 ) };
+eval { something(); CORE::exit 0; };
+eval {
+    something();
+    exit 0;
+};
+print {*STDERR} $@;
+exit 1;
+
+#-----------------------------------------------------------------------------
+
+## name eval{} that can finish without exiting (https://github.com/Perl-Critic/Perl-Critic/issues/936)
+## failures 7
+## cut
+
+eval { something(); return 0; };
+eval { something(); exit 0 if $done; };
+eval { something(); exit 0 unless $more; };
+eval { something(); $done and exit 0; };
+eval { exit 0; something(); };
+eval { something(); die 'stopped'; };
+eval "exit 0";
+
+#-----------------------------------------------------------------------------
+
 # Local Variables:
 #   mode: cperl
 #   cperl-indent-level: 4
