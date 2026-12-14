@@ -7,6 +7,7 @@ use warnings;
 
 use English qw< $EVAL_ERROR -no_match_vars >;
 use List::SomeUtils qw(any);
+use PPIx::QuoteLike;
 use Readonly;
 
 use Perl::Critic::Utils qw{
@@ -171,6 +172,16 @@ sub _find_sub_call_in_document {
 
     }
 
+    foreach my $string ( _find_interpolating_strings( $document ) ) {
+
+        _compare_token_locations( $string, $start_token ) >= 0
+            and _compare_token_locations( $finish_token, $string ) >= 0
+            and next;
+        _find_sub_usage_in_string( $name, $string )
+            and return $TRUE;
+
+    }
+
     return;
 }
 
@@ -197,15 +208,61 @@ sub _find_sub_usage_in_regexp {
 
     foreach my $code ( @{ $ppix->find( 'PPIx::Regexp::Token::Code' ) || [] } ) {
         my $doc = $code->ppi() or next;
+        _find_sub_call_in_fragment( $name, $doc )
+            and return $TRUE;
+    }
 
-        foreach my $word ( @{ $doc->find( 'PPI::Token::Word' ) || [] } ) {
-            $name eq $word->content() or next;
-            is_function_call( $word )
-                or is_method_call( $word )
-                or next;
-            return $TRUE;
-        }
+    return;
+}
 
+# Find interpolating strings in the given document: double-quotish literals,
+# backticks, readline and interpolating here documents. PPI keeps each as a
+# single token, so calls in ${\ ... } or @{[ ... ]} inside them are only
+# visible once the string is parsed with PPIx::QuoteLike.
+sub _find_interpolating_strings {
+    my ( $document ) = @_;
+
+    return ( map { @{ $document->find( $_ ) || [] } } qw{
+        PPI::Token::Quote::Double
+        PPI::Token::Quote::Interpolate
+        PPI::Token::QuoteLike::Backtick
+        PPI::Token::QuoteLike::Command
+        PPI::Token::QuoteLike::Readline
+        PPI::Token::HereDoc
+    } );
+}
+
+# Find out if the subroutine named in $name is called inside an interpolation
+# in the given $string. Non-interpolating forms (such as <<'EOT') parse to a
+# string with no interpolations, so they never match.
+sub _find_sub_usage_in_string {
+    my ( $name, $string ) = @_;
+
+    my $str = PPIx::QuoteLike->new( $string ) or return;
+    $str->failures() and return;
+
+    foreach my $interp (
+        @{ $str->find( 'PPIx::QuoteLike::Token::Interpolation' ) || [] }
+    ) {
+        my $doc = $interp->ppi() or next;
+        _find_sub_call_in_fragment( $name, $doc )
+            and return $TRUE;
+    }
+
+    return;
+}
+
+# Find out if the subroutine named in $name is called as a function or
+# method anywhere in the given PPI fragment.
+sub _find_sub_call_in_fragment {
+    my ( $name, $doc ) = @_;
+
+    foreach my $word ( @{ $doc->find( 'PPI::Token::Word' ) || [] } ) {
+        $name eq $word->content() or next;
+        is_function_call( $word )
+            or is_method_call( $word )
+            or next;
+        return $TRUE;
     }
 
     return;
