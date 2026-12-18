@@ -8,7 +8,7 @@ use English qw< -no_match_vars >;
 
 use PPI::Token::Magic;
 
-use Perl::Critic::Utils qw( :characters :severities :data_conversion );
+use Perl::Critic::Utils qw( :booleans :characters :severities :data_conversion );
 
 use PPIx::Regexp;
 use PPIx::Regexp::Util 0.068 qw<
@@ -136,6 +136,9 @@ sub _violates_magic {
 sub _violates_string {
     my ( $self, $elem, undef ) = @_;
 
+    _strings_interpolate( $elem )   # GH #1069
+        or return;  # no interpolation = no violation
+
     # RT #55604: Variables::ProhibitPunctuationVars gives false-positive on
     # qr// regexp's ending in '$'
     # We want to analyze the content of the string in the dictionary sense of
@@ -213,6 +216,18 @@ sub _violates_regexp {  # GitHub #843 (https://github.com/Perl-Critic/Perl-Criti
 #-----------------------------------------------------------------------------
 
 # Helper functions specific to interpolated strings
+
+# GitHub issue #1069
+# Return true if the string interpolates and false if not. NOTE that regexen
+# and heredocs get handled elsewhere.
+sub _strings_interpolate {
+    my ( $elem ) = @_;
+    if ( $elem->isa( 'PPI::Token::QuoteLike::Command' ) ) {
+        return $elem->content() !~ m/ \A qx \s* ' /smx;
+    } else {
+        return $TRUE;
+    }
+}
 
 sub _strings_helper {
     my ( $self, $target_string, undef ) = @_;
