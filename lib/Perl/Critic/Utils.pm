@@ -946,7 +946,7 @@ sub first_arg {
 #   ok $x and( $y ), 'foo';
 # deparses to
 #   &ok($x) and $y, '???'; # sic.
-sub _is_not_paren {
+sub _is_not_operator_with_parenthesized_argument {
     my $elem = shift;
     $elem->isa( 'PPI::Token::Operator' )
         or return;
@@ -998,7 +998,7 @@ sub parse_arg_list {
                 and $MIN_PRECEDENCE_TO_TERMINATE_PARENLESS_ARG_LIST <=
                     precedence_of( $iter )
                 # GH 1094. See above.
-                and not _is_not_paren( $iter );
+                and not _is_not_operator_with_parenthesized_argument( $iter );
             push @arg_list, $iter;
         }
         return split_nodes_on_comma( @arg_list );
